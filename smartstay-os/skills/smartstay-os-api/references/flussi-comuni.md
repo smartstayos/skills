@@ -227,7 +227,7 @@ Scope: `calendar:block`, `settings:write`.
 - `POST /v1/actions/block_calendar` con `check_in`, `check_out` (al massimo 31 notti),
   `property_ids` e `max_units`: se all'approvazione le unità da chiudere sono più di `max_units`,
   il blocco non parte.
-- `POST /v1/actions/update_settings` con `changes`: da 1 a 20 modifiche su sette chiavi ammesse
+- `POST /v1/actions/update_settings` con `changes`: da 1 a 20 modifiche su cinque chiavi ammesse
   (elencate nella spec), per l'azienda (`scope_type: "tenant"`) o per case elencate
   (`scope_type: "casa"`). Le chiavi che in SmartStay OS chiedono una conferma esplicita rispondono
   `409 conferma_in_app`.
