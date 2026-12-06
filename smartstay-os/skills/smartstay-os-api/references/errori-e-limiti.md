@@ -11,7 +11,7 @@ citato quando l'utente chiede assistenza a SmartStay.
 
 | HTTP | `code` | Cosa vuol dire | Cosa fa il codice |
 |---|---|---|---|
-| 202 | — (`status: pending_approval`) | azione sensibile ricevuta, in attesa di approvazione (con l'anteprima in `preview`) | mostra «in attesa», salva `approval_id`, non ritenta |
+| 200 | — (`status: executed`) | azione sensibile eseguita subito, con la sessione di chi ha creato la chiave: `execution_id` e `result` | è fatta: registra `execution_id` e rileggi il dato se serve |
 | 400 | `invalid_params`, `invalid_json` e codici specifici dell'azione (`invalid_dates`, `too_many_nights`, `invalid_note`…) | parametri o corpo non validi: il messaggio dice quale campo | correggi la richiesta; non ritentare uguale |
 | 400 | `dry_run_not_supported` | l'azione non ha l'anteprima | togli `dry_run` solo dopo aver mostrato all'utente cosa farà |
 | 400 | `reason_required` | rifiuto di un servizio extra senza motivo | aggiungi `note` (da 3 a 1000 caratteri) |
@@ -22,14 +22,15 @@ citato quando l'utente chiede assistenza a SmartStay.
 | 404 | `not_found`, `unknown_route`, `unknown_action` | risorsa che nel tuo tenant non c'è, o percorso o azione sbagliati | controlla id e percorso nella spec |
 | 405 | `method_not_allowed` | il percorso esiste con un altro metodo | correggi il metodo |
 | 409 | `conflict`, `no_availability`, `movement_rejected`, `period_closed` e altri codici di stato | l'operazione non è ammessa ora (email già presente, date non disponibili, mese chiuso) | mostra il motivo all'utente |
-| 409 | `preview_changed` | all'approvazione prezzi o disponibilità non erano più quelli dell'anteprima: niente è cambiato | rifai l'anteprima e una richiesta nuova |
+| 409 | `preview_changed` | all'esecuzione prezzi o disponibilità non erano più quelli dell'anteprima: niente è cambiato | rifai l'anteprima e una richiesta nuova |
 | 409 | `channel_changed` | il canale dell'ospite non è più quello indicato in `channel` | rifai l'anteprima e usa il canale nuovo |
 | 409 | `pricing_managed_externally` | il prezzo della casa lo decide un revenue manager esterno | non si scrive da qui |
 | 409 | `stripe_not_connected`, `other_stripe_account` | l'azienda non ha collegato Stripe, o il pagamento sta su un altro conto | si risolve in SmartStay OS |
 | 409 | `conferma_in_app` | l'impostazione chiede una conferma esplicita in SmartStay OS | va cambiata da Impostazioni, non dall'API |
-| 409 | `approver_session_required` | l'azione si esegue solo all'approvazione, con la sessione di chi approva | non chiamarla come diretta: aspetta l'approvazione |
+| 409 | `already_executed` | una richiesta identica (stessa `idempotency_key`, stesso corpo) è già stata eseguita: niente è stato rifatto | non è un errore da ritentare: rileggi il dato |
 | 429 | `rate_limited` | oltre 120 richieste al minuto per chiave | attendi e ritenta (1, 2, 4, 8 s) |
 | 503 | `service_unavailable` | API in pausa o momentaneamente sovraccarica | attendi e ritenta |
+| 503 | `actor_session_unavailable` | il server non è riuscito ad aprire la sessione di chi ha creato la chiave: niente è stato eseguito | attendi e ritenta con la **stessa** `idempotency_key` |
 
 ## Limiti
 
@@ -51,7 +52,7 @@ citato quando l'utente chiede assistenza a SmartStay.
 | `create_guest_invoice` | sì: è idempotente per soggiorno (rileggi la bozza esistente) |
 | `POST /v1/support-requests` | sì, con lo stesso `client_request_id` |
 | `POST /v1/tasks`, `POST /v1/guest-contacts`, `create_manual_guest_invoice`, `invite_guest_checkin` | **no**: prima controlla con una lettura se è già avvenuta |
-| azioni in approvazione (risposta `202`) | **no**: sono già ricevute. Finché la richiesta è in attesa, un retry identico (stessa chiave, stesso corpo) ritrova lo stesso `approval_id`; dopo che è stata approvata, rifiutata o è scaduta, lo stesso corpo apre una richiesta **nuova** |
+| azioni sensibili (risposta `200 executed`) | solo su `503 actor_session_unavailable` o dopo un timeout, con la **stessa** `idempotency_key` e lo stesso corpo: i doppioni sono impediti, e se l'azione era già eseguita la risposta è `409 already_executed` |
 | `refund_payment`, `capture_deposit` | solo con la **stessa** `idempotency_key`, obbligatoria: senza, la richiesta è rifiutata |
 | qualunque chiamata con `dry_run: true` | sì: non scrive niente |
 

@@ -21,7 +21,7 @@ pianificazione dei prossimi giorni, blocchi del calendario, regole e contatti de
   `list_questura_receipts` e `get_questura_receipt` (ricevuta PDF della Questura, verificata),
   `get_tourist_tax_report` (`from`, `to`: totali per casa e comune, CSV con `format: "csv"`),
   `check_stay_extension` (`booking_id`, `new_check_out`: si può prolungare? a che prezzo?).
-- Scritture **in approvazione** (rispondono `pending_approval`):
+- Scritture **sensibili, confermate in chat** (la prima chiamata risponde `confirmation_required`):
   - `block_calendar`: chiude le notti da `check_in` a `check_out` (al massimo 31) sulle case
     elencate e le sincronizza con i canali. `max_units` è il tetto di unità che si possono chiudere:
     se l'anteprima ufficiale ne trova di più, il blocco non parte.
@@ -35,7 +35,8 @@ pianificazione dei prossimi giorni, blocchi del calendario, regole e contatti de
     ospite, approvare o rifiutare l'identità (il motivo del rifiuto lo riceve l'ospite).
   - `send_questura_now`, `release_questura_supplement`, `send_istat_flow`, `send_turistat_flow`:
     invii a Questura e flussi ISTAT. Sono comunicazioni a un'autorità: non si ritirano. Queste
-    azioni non hanno `dry_run`: mostra all'utente i parametri e chiedi il sì prima di chiamarle.
+    azioni non hanno `dry_run`: l'anteprima è quella di `confirmation_required`, da mostrare
+    all'utente prima di chiedergli il sì.
 
 ## Procedura
 
@@ -56,11 +57,12 @@ pianificazione dei prossimi giorni, blocchi del calendario, regole e contatti de
 ## Bloccare il calendario o cambiare una regola
 
 1. Chiama `block_calendar` o `update_settings` con `dry_run: true` e mostra l'anteprima. Per un
-   blocco: case, date e notti; le unità esatte le conta il server all'approvazione. Per una
+   blocco: case, date e notti; le unità esatte le conta il server all'esecuzione. Per una
    regola: valore attuale e nuovo, per l'azienda o per ogni casa.
 2. Chiedi il sì esplicito dell'utente. Per un blocco, concorda con lui `max_units`.
-3. Chiama senza `dry_run`. La risposta è `pending_approval`: niente è cambiato finché una persona non
-   approva in SmartStay OS → Impostazioni → Dati e API → Azioni da approvare. Dillo così.
+3. Chiama senza `dry_run`. La risposta è `confirmation_required`: niente è cambiato. Con il sì
+   dell'utente richiama con gli stessi parametri più `confirmation_id`; è fatto solo quando la
+   risposta è `executed`. Dillo così.
 
 ## Confronti nel tempo
 
@@ -70,6 +72,6 @@ automatizzare (vedi `automation-advisor.md`).
 
 ## Limiti
 
-- Un messaggio agli ospiti parte solo dopo l'approvazione di una persona (vedi
+- Un messaggio agli ospiti parte solo dopo il sì esplicito dell'utente in chat (vedi
   `guest-experience.md`).
 - Non modificare task o prenotazioni senza conferma.

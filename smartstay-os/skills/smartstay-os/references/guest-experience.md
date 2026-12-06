@@ -14,7 +14,8 @@ extra, miglioramenti del servizio.
   (late check-out, colazione, …) con stato di approvazione e di pagamento. Permesso
   `extra_service_requests:read`.
 
-Scritture, tutte **in approvazione** (rispondono `pending_approval`):
+Scritture, tutte **sensibili, confermate in chat** (la prima chiamata risponde
+`confirmation_required`):
 
 - `send_guest_message`: risposta all'ospite in una conversazione (`thread_id` da
   `list_chat_threads`). Il canale (WhatsApp, chat del canale di prenotazione, email) lo sceglie il
@@ -48,14 +49,14 @@ l'ospite da ciò che risulta dai dati.
 
 ## Inviare una risposta
 
-1. Chiama `send_guest_message` con `dry_run: true`. L'anteprima dice conversazione, canale che
-   verrebbe usato e testo.
+1. Chiama `send_guest_message` senza `confirmation_id`. Risponde `confirmation_required`: il
+   messaggio **non** è partito. L'anteprima (`preview`) dice conversazione, canale che verrebbe
+   usato e testo.
 2. Mostrala all'utente, canale compreso, e chiedi il suo sì esplicito.
-3. Chiama senza `dry_run`, passando `channel` uguale a quello dell'anteprima. Se nel frattempo il
-   canale dell'ospite cambia, l'invio si ferma (`channel_changed`): rifai l'anteprima.
-4. La risposta è `pending_approval`: il messaggio **non** è partito. Di' all'utente che va
-   approvato in SmartStay OS → Impostazioni → Dati e API → Azioni da approvare. Non dire mai che è
-   stato inviato.
+3. Richiama con gli stessi parametri più `confirmation_id`, passando `channel` uguale a quello
+   dell'anteprima. Se nel frattempo il canale dell'ospite cambia, l'invio si ferma
+   (`channel_changed`): rifai l'anteprima.
+4. Solo con la risposta `executed` il messaggio è partito. Prima non dire mai che è stato inviato.
 
 Per una recensione o un servizio extra il giro è lo stesso, con `reply_to_review` o
 `decide_extra_service_request`. Ricorda all'utente che la risposta a una recensione è pubblica e

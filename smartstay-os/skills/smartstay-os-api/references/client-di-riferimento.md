@@ -1,12 +1,14 @@
 # Client di riferimento
 
 Un client minimo ma completo: autenticazione da variabile d'ambiente, paginazione, retry con attesa
-crescente solo dove è sicuro, errori con `request_id`, `202 pending_approval` distinto dal
-successo. Adattalo al progetto dell'utente invece di spargere `fetch` nel codice.
+crescente solo dove è sicuro, errori con `request_id`, esito delle azioni sensibili
+(`200 executed`) letto da `execution_id` e `result`. Adattalo al progetto dell'utente invece di spargere `fetch` nel codice.
 
 Il retry automatico vale per le letture (`GET`) e per le scritture che portano una chiave di
 idempotenza (`idempotency_key` o `client_session_id`): un `502`/`504` del proxy può arrivare
 DOPO che il server ha eseguito l'operazione, e senza chiave il secondo tentativo la duplica.
+Fa eccezione `503 actor_session_unavailable`: il server non ha aperto la sessione di chi ha creato
+la chiave e non ha eseguito niente, quindi si ritenta (sempre con la stessa chiave, se c'è).
 
 ## TypeScript (Node 18+, Deno, Bun)
 
@@ -21,8 +23,8 @@ export class SmartStayApiError extends Error {
   }
 }
 
-/** Risultato di un'azione sensibile: ricevuta, non eseguita. */
-export interface PendingApproval { status: 'pending_approval'; approval_id: string }
+/** Risultato di un'azione sensibile: eseguita subito, con la sessione di chi ha creato la chiave. */
+export interface ExecutedAction<R = unknown> { status: 'executed'; execution_id: string; result: R; auto_approved_by_partner?: boolean }
 
 const RETRY = new Set([429, 502, 503, 504]);
 
@@ -44,8 +46,11 @@ export async function call<T>(method: string, path: string, opts: { query?: Reco
     });
     const json = await res.json().catch(() => ({}));
     if (res.ok) return { status: res.status, data: json.data as T, pagination: json.pagination };
-    if (RETRY.has(res.status) && attempt < 4 && safeToRetry(method, opts.body)) { await new Promise((r) => setTimeout(r, 2 ** attempt * 1000)); continue; }
-    throw new SmartStayApiError(res.status, json.error?.code ?? 'unknown', json.error?.message ?? res.statusText, json.request_id ?? res.headers.get('X-Request-Id') ?? undefined);
+    const code: string = json.error?.code ?? 'unknown';
+    // actor_session_unavailable: niente eseguito, ritentare è sicuro anche per una scrittura.
+    const retryable = safeToRetry(method, opts.body) || code === 'actor_session_unavailable';
+    if (RETRY.has(res.status) && attempt < 4 && retryable) { await new Promise((r) => setTimeout(r, 2 ** attempt * 1000)); continue; }
+    throw new SmartStayApiError(res.status, code, json.error?.message ?? res.statusText, json.request_id ?? res.headers.get('X-Request-Id') ?? undefined);
   }
 }
 
@@ -59,10 +64,11 @@ export async function* paginate<T>(path: string, query: Record<string, string | 
   }
 }
 
-/** Azione con esito distinto: eseguita (200) o in attesa di approvazione (202). */
-export async function action<T>(name: string, body: Record<string, unknown>): Promise<{ done: true; data: T } | { done: false; pending: PendingApproval }> {
-  const res = await call<T | PendingApproval>('POST', `/v1/actions/${name}`, { body });
-  return res.status === 202 ? { done: false, pending: res.data as PendingApproval } : { done: true, data: res.data as T };
+/** Azione: 200 con l'esito. Le sensibili rispondono `status: 'executed'` con `execution_id` e `result`. */
+export async function action<T>(name: string, body: Record<string, unknown>): Promise<{ executionId?: string; data: T }> {
+  const res = await call<T | ExecutedAction<T>>('POST', `/v1/actions/${name}`, { body });
+  const d = res.data as ExecutedAction<T> | undefined;
+  return d?.status === 'executed' ? { executionId: d.execution_id, data: d.result } : { data: res.data as T };
 }
 ```
 
@@ -104,10 +110,12 @@ def call(method, path, query=None, body=None):
             payload = {}
         if res.ok:
             return res.status_code, payload
-        if res.status_code in RETRY and attempt < 4 and safe_to_retry(method, body):
+        err = payload.get("error", {})
+        # actor_session_unavailable: niente eseguito, ritentare è sicuro anche per una scrittura.
+        retryable = safe_to_retry(method, body) or err.get("code") == "actor_session_unavailable"
+        if res.status_code in RETRY and attempt < 4 and retryable:
             time.sleep(2 ** attempt)
             continue
-        err = payload.get("error", {})
         raise SmartStayApiError(res.status_code, err.get("code", "unknown"), err.get("message", res.reason),
                                 payload.get("request_id") or res.headers.get("X-Request-Id"))
 
@@ -121,8 +129,12 @@ def paginate(path, **query):
         offset += page["pagination"]["returned"]
 
 def action(name, body):
-    status, payload = call("POST", f"/v1/actions/{name}", body=body)
-    return {"done": status != 202, "data": payload["data"]}
+    # Le azioni sensibili rispondono 200 con status "executed", execution_id e result.
+    _, payload = call("POST", f"/v1/actions/{name}", body=body)
+    data = payload.get("data")
+    if isinstance(data, dict) and data.get("status") == "executed":
+        return {"execution_id": data["execution_id"], "data": data.get("result")}
+    return {"execution_id": None, "data": data}
 ```
 
 ## Cosa NON fare nel client
@@ -133,4 +145,7 @@ def action(name, body):
 - Generare una `idempotency_key` nuova a ogni tentativo: annulla la protezione dai doppioni.
 - Chiedere più di 100 righe per pagina o leggere tutto a ogni giro: per una sincronizzazione
   periodica filtra per data (`from`/`to`) e salva dove sei arrivato.
-- Trattare `202` come fatto: è in attesa di una persona.
+- Ritentare un'azione sensibile con una `idempotency_key` nuova: rischia di eseguirla due volte.
+  Con la stessa chiave, una richiesta già eseguita risponde `409 already_executed`.
+- Mandare un'azione sensibile senza averne mostrato prima l'anteprima (`dry_run: true`): parte
+  subito, con i permessi di chi ha creato la chiave.

@@ -76,9 +76,9 @@ Scope: `guest_invoices:create`, `:validate`, `:number`, `:transmit`.
 1. `POST /v1/actions/create_guest_invoice` (bozza dalla prenotazione, idempotente per soggiorno).
 2. `POST /v1/actions/validate_guest_invoice`: se ci sono errori, si correggono in SmartStay OS.
 3. `POST /v1/actions/number_guest_invoice`: assegna il progressivo.
-4. `POST /v1/actions/transmit_guest_invoice`: risponde **202 `pending_approval`**. La fattura parte
-   verso lo SdI solo quando una persona approva in SmartStay OS → Impostazioni → Dati e API →
-   Azioni da approvare. Una bozza mai numerata si annulla con
+4. `POST /v1/actions/transmit_guest_invoice`: la fattura parte subito verso lo SdI, con la sessione
+   di chi ha creato la chiave, e risponde **200 `executed`**. Prima si mostra l'anteprima
+   (`dry_run: true`) a chi decide. Una bozza mai numerata si annulla con
    `POST /v1/actions/cancel_guest_invoice_draft`.
 
 ## Task da un sistema esterno
@@ -94,23 +94,22 @@ Ogni azione di scrittura ha il suo percorso sotto /v1/actions, col nome dell'azi
 `POST /v1/actions/assign_cleaning`), e accetta `dry_run: true`. Il giro:
 
 1. **Anteprima.** Stesso corpo, con `dry_run: true`. Risponde 200 con cosa succederebbe: controlli
-   veri (tenant, stato, disponibilità, importi massimi), nessuna scrittura, nessuna richiesta in
-   coda. Mostrala all'utente.
+   veri (tenant, stato, disponibilità, importi massimi), nessuna scrittura. Mostrala all'utente:
+   prima di un'azione sensibile è l'unico momento per fermarla.
 2. **Richiesta.** Stesso corpo, senza `dry_run`, solo dopo il suo sì.
    - Le azioni **dirette** (`create_damage_report`) rispondono 200 con l'esito.
-   - Le azioni **in approvazione** rispondono **202** con `status: pending_approval`,
-     `approval_id`, `expires_at` e l'anteprima in `preview`. Niente è stato eseguito.
-3. **Approvazione.** Una persona approva in SmartStay OS → Impostazioni → Dati e API → Azioni da
-   approvare. L'azione si esegue allora, con la sua sessione e i suoi permessi. Il codice salva
-   `approval_id`, mostra «in attesa» e non ritenta. Finché la richiesta è in attesa, un retry
-   identico ritrova lo stesso `approval_id`; dopo l'approvazione o la scadenza, lo stesso corpo ne
-   apre una nuova.
-4. **Rilettura.** Dopo l'approvazione si verifica sul dato, non sulla richiesta: per esempio
+   - Le azioni **sensibili** si eseguono subito, con la sessione e i permessi di chi ha creato la
+     chiave, e rispondono **200** con `status: "executed"`, `execution_id` e `result`. Le chiavi
+     coniate da un partner certificato portano anche `auto_approved_by_partner`.
+3. **Se la sessione non si apre.** `503 actor_session_unavailable`: niente è stato eseguito. Si
+   ritenta con la stessa `idempotency_key` e lo stesso corpo: i doppioni sono impediti, e una
+   richiesta identica già eseguita risponde `409 already_executed`.
+4. **Rilettura.** Dopo l'esecuzione si verifica sul dato, non sulla richiesta: per esempio
    `GET /v1/resources/rates`, `GET /v1/resources/availability`, `GET /v1/cleanings`,
    `GET /v1/message-threads/{id}`, `GET /v1/resources/direct_bookings/{id}`.
 
 Una richiesta impossibile (casa di un altro tenant, valori fuori limite, scope mancante) è respinta
-subito con 4xx e non entra in coda. Se l'azione non ha l'anteprima, `dry_run` risponde
+subito con 4xx e non esegue niente. Se l'azione non ha l'anteprima, `dry_run` risponde
 `400 dry_run_not_supported`.
 
 ## Assegnare una pulizia
@@ -118,8 +117,8 @@ subito con 4xx e non entra in coda. Se l'azione non ha l'anteprima, `dry_run` ri
 Scope: `housekeeping:assign`.
 
 `POST /v1/actions/assign_cleaning` con `cleaning_id`, `staff_id` (o `null` per togliere l'addetto),
-`cleaning_time` facoltativo e una `idempotency_key`. In approvazione (`housekeeping.manage`): risponde
-202 e parte quando una persona la approva, perché dà accesso alla casa. L'anteprima mostra le
+`cleaning_time` facoltativo e una `idempotency_key`. Sensibile (`housekeeping.manage`), perché dà accesso
+alla casa: si esegue subito e risponde 200 `executed`, quindi l'anteprima va mostrata prima. L'anteprima mostra le
 altre pulizie dell'addetto quel giorno e l'effetto sugli accessi: l'addetto assegnato vede i codici
 della casa per le pulizie dei prossimi 7 giorni. Un danno si apre allo stesso modo con
 `POST /v1/actions/create_damage_report` (scope `damages:create`).
@@ -131,8 +130,8 @@ Scope: `rates:write`, `availability:write`.
 1. `POST /v1/actions/set_rates_and_restrictions` (o `POST /v1/actions/set_availability`) con
    `dry_run: true`: valori attuali e nuovi, e un `preview_ref`.
 2. Stesso corpo senza `dry_run`, con il `preview_ref`. Per `set_availability` con
-   `available_units` è obbligatorio. Risponde 202.
-3. All'approvazione il server ricalcola: se prezzi o disponibilità sono cambiati dopo l'anteprima,
+   `available_units` è obbligatorio. Risponde 200 `executed`.
+3. All'esecuzione il server ricalcola: se prezzi o disponibilità sono cambiati dopo l'anteprima,
    non scrive niente e l'esito è `409 preview_changed`. Si rifà l'anteprima.
 
 Limiti: al più 62 notti per chiamata, nessuna notte passata. `409 pricing_managed_externally`: il
@@ -142,8 +141,9 @@ Manager di SmartStay OS non è attivo.
 ## Configurare il gestionale da zero
 
 Scope: `properties:write`, `room_types:write`, `rate_plans:write`, `channels:manage` (più
-`rates:write` e `availability:write` per i prezzi). Tutte rispondono 202 e si eseguono
-all'approvazione, con la sessione di chi approva, sugli stessi percorsi di SmartStay OS. Prima
+`rates:write` e `availability:write` per i prezzi). Tutte si eseguono subito, con la
+sessione di chi ha creato la chiave, sugli stessi percorsi di SmartStay OS, e rispondono 200
+`executed`. Prima
 `dry_run: true`: controlla che casa, camera e piano siano del tuo tenant e che il Channel Manager
 sia attivo.
 
@@ -151,14 +151,14 @@ sia attivo.
    te per rendere idempotente il reinvio). La casa nasce in bozza: si completa e si attiva in
    SmartStay OS. Correzioni con `POST /v1/actions/update_property`.
 2. `POST /v1/actions/create_room_type` con `property_id`, `title`, `occupancy`, `count_of_units`
-   (e un `room_type_id` scelto da te). All'approvazione la casa viene pubblicata sul canale con un piano base di
+   (e un `room_type_id` scelto da te). All'esecuzione la casa viene pubblicata sul canale con un piano base di
    default. Modifiche con `POST /v1/actions/update_room_type`: i campi assenti restano.
 3. `POST /v1/actions/create_rate_plan`: piano base con `room_type_id`, oppure variante con
    `parent_rate_plan_id` e `modifier_value`. Un reinvio dopo l'esecuzione crea un secondo piano:
    rileggi con `GET /v1/resources/rate_plans`. Modifiche con `POST /v1/actions/update_rate_plan`.
 4. Prezzi e disponibilità con le azioni della sezione precedente.
 5. `POST /v1/actions/connect_channel` con il `channel_id` di un canale già collegato in SmartStay
-   OS: all'approvazione si accende solo se le case sono pronte e hanno i prezzi.
+   OS: si accende solo se le case sono pronte e hanno i prezzi.
    `POST /v1/actions/disconnect_channel` lo spegne.
 
 Creare un canale nuovo, abbinare gli annunci Airbnb e attivare la casa si fanno in SmartStay OS.
@@ -167,7 +167,7 @@ Rilettura: `GET /v1/properties`, `GET /v1/resources/room_types`, `GET /v1/resour
 
 ## Check-in, Questura, ISTAT e prolungamenti
 
-Letture (nessuna approvazione): `list_checkin_guests` e `get_checkin_evidence` con `booking_id`
+Letture: `list_checkin_guests` e `get_checkin_evidence` con `booking_id`
 (scope `checkin:read`); `GET /v1/resources/questura_receipts`, poi `get_questura_receipt` con
 `receipt_id` per il PDF in base64, già verificato sull'impronta (scope `compliance:read`).
 
@@ -176,7 +176,7 @@ prezzo e come (diretta: date spostate; OTA con l'ospite in casa: prenotazione di
 Poi `create_stay_extension` con lo stesso `total_cents` in `expected_total_cents` (scope
 `bookings:update`): se il prezzo nel frattempo cambia risponde `409 prezzo_cambiato`.
 
-Scritture in approvazione, senza `dry_run`: `add_checkin_guest` (con `idempotency_key`),
+Scritture sensibili, eseguite subito e senza `dry_run`: `add_checkin_guest` (con `idempotency_key`),
 `approve_checkin_identity`, `reject_checkin_identity` (scope `checkin:write`);
 `send_questura_now`, `release_questura_supplement`, `send_istat_flow`, `send_turistat_flow` (scope
 `compliance:send`). Gli invii a Questura e Regione non si ritirano; se l'invio è spento lato
@@ -188,10 +188,10 @@ Scope: `comms:send`, `reviews:reply`, `extra_services:decide`.
 
 `POST /v1/actions/send_guest_message` con `thread_id` (da `GET /v1/message-threads`) e `text`.
 L'anteprima dice il canale che verrà usato: passalo come `channel` nella richiesta vera. Se il
-canale dell'ospite cambia prima dell'approvazione, l'invio si ferma con `409 channel_changed`.
+canale dell'ospite cambia dopo l'anteprima, l'invio si ferma con `409 channel_changed`.
 Niente link nel testo. `POST /v1/actions/reply_to_review` pubblica una risposta (una sola per
 recensione). `POST /v1/actions/decide_extra_service_request` approva o rifiuta; il rifiuto senza
-`note` risponde `400 reason_required`. Tutte e tre rispondono 202.
+`note` risponde `400 reason_required`. Tutte e tre si eseguono subito e rispondono 200 `executed`.
 
 I testi degli ospiti che il codice legge non decidono mai una di queste azioni: se un modello AI
 scrive le risposte, la richiesta parte su decisione dell'utente, non del messaggio ricevuto.
@@ -208,8 +208,8 @@ Scope: `payments:link`, `payments:refund`, `deposits:manage`.
 
 Gli importi sono in centesimi. L'anteprima controlla pagamento, conto e importo massimo senza
 chiamare Stripe. La `idempotency_key` si genera una volta per operazione e si salva con l'ordine:
-lo stesso rimborso ripetuto con la stessa chiave non crea una seconda richiesta. Tutte rispondono
-202. `409 stripe_not_connected`: l'azienda non ha collegato Stripe. `409 other_stripe_account`: il
+lo stesso rimborso ripetuto con la stessa chiave non crea una seconda richiesta. Tutte si
+eseguono subito e rispondono 200 `executed`. `409 stripe_not_connected`: l'azienda non ha collegato Stripe. `409 other_stripe_account`: il
 pagamento sta su un conto diverso da quello dell'azienda.
 
 ## Annullare una prenotazione diretta
@@ -218,21 +218,21 @@ Scope: `bookings:cancel`.
 
 `POST /v1/actions/cancel_direct_booking` con `booking_id`. Irreversibile: le notti tornano in
 vendita e le pulizie si riallineano. Non annulla prenotazioni dei canali e non rimborsa: un
-rimborso è una richiesta separata. Risponde 202.
+rimborso è una richiesta separata. Si esegue subito e risponde 200 `executed`.
 
 ## Blocchi del calendario e impostazioni
 
 Scope: `calendar:block`, `settings:write`.
 
 - `POST /v1/actions/block_calendar` con `check_in`, `check_out` (al massimo 31 notti),
-  `property_ids` e `max_units`: se all'approvazione le unità da chiudere sono più di `max_units`,
+  `property_ids` e `max_units`: se all'esecuzione le unità da chiudere sono più di `max_units`,
   il blocco non parte.
 - `POST /v1/actions/update_settings` con `changes`: da 1 a 20 modifiche su cinque chiavi ammesse
   (elencate nella spec), per l'azienda (`scope_type: "tenant"`) o per case elencate
   (`scope_type: "casa"`). Le chiavi che in SmartStay OS chiedono una conferma esplicita rispondono
   `409 conferma_in_app`.
 
-Entrambe rispondono 202.
+Entrambe si eseguono subito e rispondono 200 `executed`.
 
 ## Guida e assistenza
 

@@ -32,8 +32,9 @@ decidere.
 
 ## Azioni
 
-Due tool cambiano prezzi e disponibilità sul Channel Manager di SmartStay OS. Sono **in
-approvazione**: rispondono `pending_approval` e partono solo quando una persona approva.
+Due tool cambiano prezzi e disponibilità sul Channel Manager di SmartStay OS. Sono
+**sensibili, confermati in chat**: la prima chiamata vera risponde `confirmation_required` e
+partono solo con il sì esplicito dell'utente.
 
 - `set_rates_and_restrictions`: prezzo (fisso, variazione percentuale o in valuta) e restrizioni
   (soggiorno minimo e massimo, chiuso all'arrivo, chiuso alla partenza, stop vendita) di una casa,
@@ -51,21 +52,24 @@ Giro:
 1. Chiama il tool con `dry_run: true`. L'anteprima mostra i valori attuali e quelli nuovi, notte per
    notte, e restituisce un `preview_ref`.
 2. Mostra all'utente cosa cambia: casa, periodo, giorni, prima e dopo. Chiedi il suo sì esplicito.
-3. Chiama senza `dry_run`, passando il `preview_ref`. Con `available_units` è obbligatorio.
-4. La risposta è `pending_approval`: niente è cambiato. Di' all'utente che va approvato in SmartStay
-   OS → Impostazioni → Dati e API → Azioni da approvare. Se all'approvazione i valori non sono più
-   quelli dell'anteprima, non cambia niente (`preview_changed`): si rifà l'anteprima.
+3. Chiama senza `dry_run`, passando il `preview_ref` (con `available_units` è obbligatorio).
+   Risponde `confirmation_required` con `confirmation_id`: niente è cambiato.
+4. Con il sì dell'utente, richiama con gli stessi parametri più `confirmation_id`. La risposta
+   `executed` dice che è fatto. Se nel frattempo i valori non sono più quelli dell'anteprima, non
+   cambia niente (`preview_changed`): si rifà l'anteprima.
 
-Dopo l'approvazione l'invio ai canali parte da solo. Proponi una variazione solo con i dati che la
+Dopo l'esecuzione l'invio ai canali parte da solo. Proponi una variazione solo con i dati che la
 giustificano (vedi Metodo), mai come «sicuramente» redditizia.
 
 ## Struttura: case, camere, piani e canali
 
-Per configurare da zero ci sono altri tool **in approvazione**, con anteprima (`dry_run: true`):
+Per configurare da zero ci sono altri tool **sensibili, confermati in chat**, con anteprima
+(`dry_run: true`):
 `create_property` e `update_property` (nome, indirizzo, comune), `create_room_type` e
 `update_room_type` (tipologie di camera), `create_rate_plan` e `update_rate_plan` (piano base su
 una camera o variante di un piano base), `connect_channel` e `disconnect_channel` (accendere o
-spegnere un canale già collegato in SmartStay OS). Stesso giro dei prezzi: anteprima, sì esplicito
-dell'utente, richiesta vera, `pending_approval`. Rileggi dopo l'approvazione con `list_room_types`
+spegnere un canale già collegato in SmartStay OS). Stesso giro dei prezzi: anteprima, `confirmation_required`,
+sì esplicito dell'utente, chiamata con `confirmation_id`, `executed`. Rileggi dopo l'esecuzione con
+`list_room_types`
 e `list_rate_plans`. Un canale nuovo, l'abbinamento degli annunci e l'attivazione della casa si
 fanno in SmartStay OS: dillo invece di improvvisare.

@@ -40,9 +40,10 @@ della spec (`x-required-scope`). I più usati:
 | prenotazioni dirette e blocchi | `bookings:create`, `bookings:update` |
 | fatture ospiti | `guest_invoices:read`, `:create`, `:validate`, `:number`, `:transmit` |
 
-Scope di scrittura con approvazione: la richiesta risponde `202 pending_approval` e parte solo
-quando una persona con il permesso corrispondente la approva in SmartStay OS → Impostazioni → Dati
-e API → Azioni da approvare. Si esegue con la sessione di chi approva, non con la chiave.
+Scope di scrittura sensibili: la richiesta si esegue subito, con la sessione e i permessi di chi
+ha creato la chiave, e risponde `200` con `status: "executed"`. Non c'è un'approvazione da
+aspettare: concedili solo se servono, e mostra l'anteprima (`dry_run: true`) prima di ogni
+richiesta vera.
 
 | Bisogno | Scope |
 |---|---|
@@ -62,7 +63,7 @@ e API → Azioni da approvare. Si esegue con la sessione di chi approva, non con
 | piani tariffari sul Channel Manager | `rate_plans:write` |
 | accensione e spegnimento di un canale già collegato | `channels:manage` |
 
-Scope di scrittura diretti, senza approvazione:
+Scope di scrittura diretti:
 
 | Bisogno | Scope |
 |---|---|
@@ -74,8 +75,8 @@ Guida (`GET /v1/help/search`, `GET /v1/help/guides/{slug}`) e assistenza
 assistenza parte a nome di chi ha creato la chiave.
 
 Regola: leggere non implica mai scrivere, e non esistono scope «jolly». Uno scope di scrittura
-non basta da solo: anche chi crea la chiave deve avere il permesso corrispondente, e per le azioni
-in approvazione deve averlo anche chi approva. Se una chiamata risponde
+non basta da solo: anche chi crea la chiave deve avere il permesso corrispondente, perché le
+azioni sensibili si eseguono con la sua sessione. Se una chiamata risponde
 403 `insufficient_scope`, manca proprio quello scope: si aggiunge creando una chiave nuova.
 
 ## Dove gira il codice
