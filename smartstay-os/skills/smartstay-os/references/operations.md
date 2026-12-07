@@ -20,7 +20,10 @@ pianificazione dei prossimi giorni, blocchi del calendario, regole e contatti de
   `get_checkin_evidence` (registro delle evidenze con impronte e controllo di continuità),
   `list_questura_receipts` e `get_questura_receipt` (ricevuta PDF della Questura, verificata),
   `get_tourist_tax_report` (`from`, `to`: totali per casa e comune, CSV con `format: "csv"`),
-  `check_stay_extension` (`booking_id`, `new_check_out`: si può prolungare? a che prezzo?).
+  `check_stay_extension` (`booking_id`, `new_check_out`: si può prolungare? a che prezzo?),
+  `check_early_departure` (`booking_id`, `departure_date`: notti che tornano in vendita, tassa
+  prima e dopo), `check_room_change` (`booking_id`, `effective_date`, `to_room_type_id`: camera
+  libera? senza tipologia elenca le camere possibili).
 - Scritture **sensibili, confermate in chat** (la prima chiamata risponde `confirmation_required`):
   - `block_calendar`: chiude le notti da `check_in` a `check_out` (al massimo 31) sulle case
     elencate e le sincronizza con i canali. `max_units` è il tetto di unità che si possono chiudere:
@@ -31,6 +34,9 @@ pianificazione dei prossimi giorni, blocchi del calendario, regole e contatti de
     e check-out, cauzione e accessi, si cambiano in SmartStay OS (`conferma_in_app`).
   - `create_stay_extension`: prolunga il soggiorno al prezzo di `check_stay_extension`
     (`expected_total_cents`); se nel frattempo il prezzo cambia, non parte.
+  - `create_early_departure`, `create_room_change`: registrano la partenza anticipata o il cambio
+    camera con il `preview_token` della `check_*` (`expected_preview_token`); la prenotazione del
+    canale non cambia, e se qualcosa si è mosso nel frattempo non parte.
   - `add_checkin_guest`, `approve_checkin_identity`, `reject_checkin_identity`: aggiungere un
     ospite, approvare o rifiutare l'identità (il motivo del rifiuto lo riceve l'ospite).
   - `send_questura_now`, `release_questura_supplement`, `send_istat_flow`, `send_turistat_flow`:

@@ -176,6 +176,16 @@ prezzo e come (diretta: date spostate; OTA con l'ospite in casa: prenotazione di
 Poi `create_stay_extension` con lo stesso `total_cents` in `expected_total_cents` (scope
 `bookings:update`): se il prezzo nel frattempo cambia risponde `409 prezzo_cambiato`.
 
+Partenza anticipata (ospiti già usciti): `check_early_departure` con `booking_id` e
+`departure_date` dice quali notti tornano in vendita e la tassa di soggiorno prima e dopo, e
+restituisce `preview_token`. Poi `create_early_departure` con lo stesso token in
+`expected_preview_token` (scope `bookings:update`, azione sensibile: parte subito). Cambio
+camera: `check_room_change` con `booking_id` ed `effective_date`, senza `to_room_type_id`,
+elenca le camere possibili; con la camera di arrivo (e `supplement_cents`, se c'è) dice se è libera e restituisce
+`preview_token`, che `create_room_change` pretende. In entrambi i casi la prenotazione del canale
+non cambia, e se disponibilità, tassa o prenotazione cambiano prima dell'esecuzione la
+risposta è `409 anteprima_cambiata`: si ripete la `check_*`.
+
 Scritture sensibili, eseguite subito e senza `dry_run`: `add_checkin_guest` (con `idempotency_key`),
 `approve_checkin_identity`, `reject_checkin_identity` (scope `checkin:write`);
 `send_questura_now`, `release_questura_supplement`, `send_istat_flow`, `send_turistat_flow` (scope
