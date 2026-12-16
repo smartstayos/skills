@@ -110,8 +110,10 @@ Due tipi di azione:
   decisioni sui servizi extra, prezzi, restrizioni e disponibilità, blocchi del calendario,
   impostazioni, link di pagamento, rimborsi, cauzioni, annullamento di una prenotazione diretta,
   personale delle pulizie (creazione, disattivazione, abilitazioni, PIN, formazione, orari,
-  presenze), assegnazione delle pulizie, case, tipologie, piani tariffari, canali e trasmissione
-  delle fatture allo SdI.
+  presenze), assegnazione delle pulizie, case, tipologie, piani tariffari, canali, trasmissione
+  delle fatture allo SdI, recensione di un ospite, risposta alle richieste Airbnb (accettare
+  addebita l'ospite), messaggi automatici in attesa, serrature (aprono una porta vera), promozioni
+  Airbnb, foto e contenuti sui canali, guida della casa per l'assistente.
 
 Altre regole:
 
