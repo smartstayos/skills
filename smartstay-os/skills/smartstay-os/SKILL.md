@@ -113,7 +113,9 @@ Due tipi di azione:
   presenze), assegnazione delle pulizie, case, tipologie, piani tariffari, canali, trasmissione
   delle fatture allo SdI, recensione di un ospite, risposta alle richieste Airbnb (accettare
   addebita l'ospite), messaggi automatici in attesa, serrature (aprono una porta vera), promozioni
-  Airbnb, foto e contenuti sui canali, guida della casa per l'assistente.
+  Airbnb, foto e contenuti sui canali, guida della casa per l'assistente, testi e foto degli
+  annunci, pubblicazione e abbinamento degli annunci, preventivi, disattivazione di tariffe e
+  tipologie, ricarichi per canale, servizi extra, importazione da un altro gestionale.
 
 Altre regole:
 
