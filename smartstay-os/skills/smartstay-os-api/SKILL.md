@@ -14,6 +14,8 @@ Questa skill ti dice come scrivere un'integrazione che funziona al primo colpo e
 
 Se l'utente vuole solo **usare** i dati in chat (domande, briefing, analisi), non serve codice:
 quello è il connettore MCP della skill `smartstay-os`. Questa skill serve quando si scrive software.
+Se il software lo collegheranno **altri** clienti di SmartStay OS (un'app con OAuth, webhook
+dell'app, client `ssc_`), la skill giusta è `smartstay-os-apps`.
 
 ## La fonte di verità è la spec, non la memoria
 

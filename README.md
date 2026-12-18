@@ -101,6 +101,11 @@ tiene la chiave fuori dal codice.
 | Collection Postman | <https://api.smartstayos.com/postman.json> (ambiente: <https://api.smartstayos.com/postman_environment.json>) |
 | Chiave API | SmartStay OS → Impostazioni → Dati e API → API & integrazioni |
 
+Se invece costruisci un'app che **altri** property manager collegano al proprio account (un PMS, un
+CRM, un'app AI), c'è la skill **smartstay-os-apps**: collegamento OAuth del cliente, webhook
+dell'app, export iniziale e feed delle modifiche, sandbox. Chiedi a Claude, per esempio: «Aggiungi
+alla mia app il collegamento con SmartStay OS e ricevi i webhook delle prenotazioni».
+
 ## Cosa contiene
 
 ```
@@ -126,6 +131,13 @@ smartstay-os/
         ├── client-di-riferimento.md      client TypeScript e Python
         ├── flussi-comuni.md              arrivi, pulizie, tassa, KPI, prenotazioni, fatture, scritture
         └── errori-e-limiti.md            codici di risposta e limiti
+└── skills/smartstay-os-apps/
+    ├── SKILL.md                  come costruire un'app collegata da più clienti
+    └── references/
+        ├── oauth.md                      autorizzazione, token, rinnovo, revoca
+        ├── webhook.md                    eventi dell'app, firma, eventi di controllo
+        ├── feed-ed-export.md             fotografia iniziale e modifiche
+        └── sandbox-e-produzione.md       portale, sandbox, passaggio in produzione
 ```
 
 ## Assistenza
@@ -144,7 +156,8 @@ short-term rentals. Install it with `/plugin marketplace add smartstayos/skills`
 `/plugin install smartstay-os@smartstay-os`, then sign in with your SmartStay OS account on first
 use. Claude reads your own company's data with the permissions you grant, follows the official
 guide and can draft a support request, which it sends only after you confirm. Developers get a
-second skill, `smartstay-os-api`, to integrate the REST API (OpenAPI spec at
+second skill, `smartstay-os-api`, to integrate the REST API, and a third, `smartstay-os-apps`, to build
+apps that many SmartStay OS customers connect through OAuth (OpenAPI spec at
 <https://api.smartstayos.com/openapi.json>, Postman collection at
 <https://api.smartstayos.com/postman.json>). Content is in Italian.
 
